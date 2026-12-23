@@ -31,7 +31,9 @@
 html,body{margin:0;height:100%;background:#050b16;color:var(--ink);font:300 15px/1.5 "Noto Sans KR","Apple SD Gothic Neo",sans-serif;overflow:hidden;overscroll-behavior:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer;touch-action:manipulation}
 button:focus-visible,input:focus-visible{outline:2px solid #bfe6ff;outline-offset:2px}
-#app{position:fixed;inset:0}
+#app{position:fixed;inset:0;overflow:hidden}
+@media(min-aspect-ratio:41/50){#app{left:50%;right:auto;width:max(62vh,340px);transform:translateX(-50%)}}
+@media(hover:hover){canvas#gl{cursor:crosshair}}
 canvas#gl{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block;opacity:0;transition:opacity .4s}
 .rdy canvas#gl{opacity:1}
 .ui{transition:opacity .5s}
@@ -172,7 +174,11 @@ input[type=range]::-moz-range-thumb{width:22px;height:22px;border:0;border-radiu
 {
 const $=i=>document.getElementById(i), app=$('app'), cv=$('gl');
 const gl=cv.getContext('webgl2',{antialias:false,alpha:false,preserveDrawingBuffer:false,powerPreference:'low-power'});
-if(!gl){$('t1').textContent='이 브라우저에서는 오로라를 그릴 수 없어요';throw new Error('webgl2');}
+function fail(m){
+  $('t1').textContent='이 브라우저에서는 오로라를 그릴 수 없어요.';$('t2').textContent='최신 크롬이나 엣지, 또는 휴대폰에서 열어 주세요.';
+  $('go').style.display='none';throw new Error(m);
+}
+if(!gl)fail('webgl2');
 const HF=!!(gl.getExtension('EXT_color_buffer_float')||gl.getExtension('EXT_color_buffer_half_float'));
 gl.getExtension('OES_texture_float_linear');
 
@@ -232,9 +238,9 @@ void main(){
   o=vec4(c*e*x*I*.17,1);
 }`;
 const BF=HEAD+`in vec2 uv;uniform sampler2D X;uniform vec2 D;out vec4 o;
-void main(){vec3 c=texture(X,uv).rgb*.204;
-c+=(texture(X,uv+D*1.41).rgb+texture(X,uv-D*1.41).rgb)*.304;
-c+=(texture(X,uv+D*3.29).rgb+texture(X,uv-D*3.29).rgb)*.094;o=vec4(c,1);}`;
+void main(){vec3 c=textureLod(X,uv,0.).rgb*.204;
+c+=(textureLod(X,uv+D*1.41,0.).rgb+textureLod(X,uv-D*1.41,0.).rgb)*.304;
+c+=(textureLod(X,uv+D*3.29,0.).rgb+textureLod(X,uv-D*3.29,0.).rgb)*.094;o=vec4(c,1);}`;
 
 const MF=HEAD+NOISE+`in vec2 uv;uniform vec2 R;uniform float HZ;out vec4 o;
 float ridge(float x,float k){
@@ -267,13 +273,13 @@ void main(){
 
 const CF=HEAD+NOISE+`in vec2 uv;out vec4 o;
 uniform vec2 R;uniform float T,HZ,CUR;uniform sampler2D AU,G1,G2,LAND,STAR,SHORE,FORE,PICT;uniform int PIC;uniform float WET;uniform vec4 BOX;
-vec4 pic(vec2 p){vec2 t=clamp((p-BOX.xy)/BOX.zw,vec2(.002),vec2(.998));vec2 h=vec2(.5,1.);vec4 c;c.rgb=texture(PICT,t*h).rgb;c.a=texture(PICT,t*h+vec2(.5,0.)).g;
+vec4 pic(vec2 p){vec2 t=clamp((p-BOX.xy)/BOX.zw,vec2(.002),vec2(.998));vec2 h=vec2(.5,1.);vec4 c;c.rgb=textureLod(PICT,t*h,0.).rgb;c.a=textureLod(PICT,t*h+vec2(.5,0.),0.).g;
   float l=dot(c.rgb,vec3(.3,.5,.2));c.rgb=mix(vec3(l),c.rgb,.86);c.rgb=pow(c.rgb,vec3(1.22))*.80;return c;}
-vec3 aur(vec2 s){return texture(AU,s).rgb+texture(G1,s).rgb*.55+texture(G2,s).rgb*.35;}
+vec3 aur(vec2 s){return textureLod(AU,s,0.).rgb+textureLod(G1,s,0.).rgb*.55+textureLod(G2,s,0.).rgb*.35;}
 vec3 scene(vec2 s,vec2 px){
   float y=s.y;
   vec3 c=mix(vec3(.032,.075,.150),vec3(.007,.016,.045),pow(clamp(y,0.,1.),.62));
-  vec4 st=texture(STAR,s);
+  vec4 st=textureLod(STAR,s,0.);
   float tw=.72+.28*sin(T*(1.+2.*h2(floor(px/7.)))+40.*h2(floor(px/7.)+3.));
   vec3 a=aur(s);
   float la=dot(a,vec3(.33));
@@ -283,19 +289,19 @@ vec3 scene(vec2 s,vec2 px){
   c+=vec3(.075,.105,.185)*band*smoothstep(.25,.85,dust)*(1.-smoothstep(.52,.72,fbm(mp*8.+19.))*.55)*1.5;
   c+=st.rgb*tw*(1.-.65*smoothstep(.1,.9,la));
   c+=a;
-  vec3 lit=texture(G2,vec2(s.x,clamp(y+.22,0.,.9))).rgb;
+  vec3 lit=textureLod(G2,vec2(s.x,clamp(y+.22,0.,.9)),0.).rgb;
   if(PIC==1){
     vec4 P=pic(vec2(s.x*R.x,HZ*(1.-y)));
     vec3 q=P.rgb*(1.+lit*2.6)+dot(P.rgb,vec3(.33))*lit*1.1;
     q=mix(q,vec3(.06,.11,.19)+lit*.3,exp(-y*30.)*.28*WET);
     return mix(c,q,P.a);
   }
-  vec4 L=texture(LAND,s);
+  vec4 L=textureLod(LAND,s,0.);
   vec3 g=L.rgb*(1.+lit*3.2)+dot(L.rgb,vec3(.4))*lit*1.5;
   c=mix(c,g,L.a);
   float mist=exp(-y*26.)*.5*(.6+.4*n2(vec2(s.x*4.+T*.02,y*9.)));
   c=mix(c,vec3(.10,.17,.27)+lit*.35,mist);
-  vec4 S=texture(SHORE,s);
+  vec4 S=textureLod(SHORE,s,0.);
   c=mix(c,S.rgb/max(S.a,.001)*(1.+lit*2.6)+lit*.018,S.a);
   return c;
 }
@@ -318,8 +324,8 @@ void main(){
   }
   vec4 F;
   if(PIC==1){vec4 P=pic(px);if(px.y<HZ)F=vec4(0);else{c+=max(P.rgb-.02,0.)*.42;F=vec4(P.rgb*P.a,P.a);}}
-  else F=texture(FORE,vec2(uv.x,1.-uv.y));
-  vec3 li=texture(G2,vec2(uv.x,.55)).rgb*.7+texture(G2,vec2(uv.x*.5+.25,.4)).rgb*.5;
+  else F=textureLod(FORE,vec2(uv.x,1.-uv.y),0.);
+  vec3 li=textureLod(G2,vec2(uv.x,.55),0.).rgb*.7+textureLod(G2,vec2(uv.x*.5+.25,.4),0.).rgb*.5;
   c=mix(c,F.rgb/max(F.a,.001)*(1.+li*3.)+dot(F.rgb,vec3(.33))*li*1.1,F.a);
   c=1.-exp(-c*1.28);
   c=pow(c,vec3(.94));
@@ -332,12 +338,12 @@ function prog(vs,fs){
   const p=gl.createProgram();
   for(const [t,s] of [[gl.VERTEX_SHADER,vs],[gl.FRAGMENT_SHADER,fs]]){
     const h=gl.createShader(t);gl.shaderSource(h,s);gl.compileShader(h);
-    if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))throw new Error(gl.getShaderInfoLog(h));
+    if(!gl.getShaderParameter(h,gl.COMPILE_STATUS))fail(gl.getShaderInfoLog(h));
     gl.attachShader(p,h);
   }
   ['q','a','b','c1','c2','w'].forEach((n,i)=>gl.bindAttribLocation(p,i,n));
   gl.linkProgram(p);
-  if(!gl.getProgramParameter(p,gl.LINK_STATUS))throw new Error(gl.getProgramInfoLog(p));
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS))fail(gl.getProgramInfoLog(p));
   const u={},n=gl.getProgramParameter(p,gl.ACTIVE_UNIFORMS);
   for(let i=0;i<n;i++){const a=gl.getActiveUniform(p,i);u[a.name]=gl.getUniformLocation(p,a.name);}
   return {p,u};
@@ -726,13 +732,13 @@ app.addEventListener('click',e=>{
 $('vl2').addEventListener('click',()=>app.classList.remove('shr'));
 $('veil').addEventListener('click',()=>app.classList.remove('sheet','scene'));
 $('vols').addEventListener('input',e=>{own=1;vol[e.target.id.slice(2)]=+e.target.value;mix=-1;fade();ui();});
-let pid=null,idle;
+let ox=0,oy=0,pid=null,idle;
 const wake=()=>{app.classList.remove('idle');clearTimeout(idle);idle=setTimeout(()=>app.classList.add('idle'),7000);};
 document.addEventListener('pointerdown',wake,true);
 cv.addEventListener('pointerdown',e=>{if(pid!==null)return;e.preventDefault();pid=e.pointerId;try{cv.setPointerCapture(pid);}catch(_){}
-  app.classList.remove('open');down(e.clientX,e.clientY);});
+  app.classList.remove('open');{const a=app.getBoundingClientRect();ox=a.left;oy=a.top;down(e.clientX-ox,e.clientY-oy);};});
 cv.addEventListener('pointermove',e=>{if(e.pointerId!==pid)return;app.classList.add('busy');
-  const l=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of l.length?l:[e])move(c.clientX,c.clientY);});
+  const l=e.getCoalescedEvents?e.getCoalescedEvents():[];for(const c of l.length?l:[e])move(c.clientX-ox,c.clientY-oy);});
 const end=e=>{if(e.pointerId!==pid)return;pid=null;up();app.classList.remove('busy');wake();};
 cv.addEventListener('pointerup',end);cv.addEventListener('pointercancel',end);
 document.addEventListener('touchmove',e=>{if(e.target===cv)e.preventDefault();},{passive:false});
